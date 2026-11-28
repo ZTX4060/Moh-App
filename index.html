@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>حاسبة ومتتبع الدخل اليومي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: { extend: {
+                fontFamily: { sans: ['Cairo', 'sans-serif'] },
+                colors: { brand: { 50:'#ecfdf5',100:'#d1fae5',200:'#a7f3d0',500:'#10b981',600:'#059669',700:'#047857',800:'#065f46',900:'#064e3b' } }
+            } }
+        }
+    </script>
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f8fafc; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex flex-wrap justify-between items-center gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md text-xl"><i class="fa-solid fa-wallet"></i></div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">مُتتبع الدخل اليومي</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-500 font-medium hidden sm:block">حساب المتوسطات وتتبع الأجور غير الثابتة</p>
+                </div>
+            </div>
+            <div class="flex items-center flex-wrap gap-2 text-xs sm:text-sm">
+                <!-- Sync status -->
+                <span id="syncStatus" class="px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-notch fa-spin"></i><span>جارٍ الاتصال...</span>
+                </span>
+                <button onclick="openSettingsModal()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition flex items-center gap-1.5" title="تغيير العملة">
+                    <i class="fa-solid fa-coins text-brand-600"></i>
+                    <strong id="currentCurrencyTag" class="text-brand-700">دج</strong>
+                </button>
+                <button onclick="exportToCSV()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition flex items-center gap-1.5" title="تصدير إلى Excel">
+                    <i class="fa-solid fa-file-excel text-emerald-600"></i><span class="hidden sm:inline">تصدير CSV</span>
+                </button>
+                <button onclick="loadSampleData()" class="px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold transition flex items-center gap-1.5" title="بيانات تجريبية">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-600"></i><span class="hidden md:inline">بيانات تجريبية</span>
+                </button>
+                <button onclick="confirmResetAll()" class="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold transition" title="تصفير البيانات">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Config warning -->
+    <div id="configBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-800 text-xs sm:text-sm font-semibold px-4 py-2.5 text-center">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        Firebase غير مُعدّ بعد — التطبيق يعمل محلياً فقط. عدّل <code dir="ltr" class="bg-amber-100 px-1 rounded">FIREBASE_CONFIG</code> في بداية الكود.
+    </div>
+
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 w-full flex-grow space-y-5">
+
+        <!-- Filter -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <i class="fa-solid fa-filter text-brand-600"></i>
+                <label for="monthFilter" class="font-bold text-sm text-slate-700 whitespace-nowrap">الشهر:</label>
+                <select id="monthFilter" onchange="handleMonthFilterChange()" class="flex-1 sm:w-48 bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-xl p-2.5 font-semibold outline-none focus:ring-2 focus:ring-brand-500">
+                    <option value="all">كل السجلات المتاحة</option>
+                </select>
+            </div>
+            <div id="filterInfoTag" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-center">عرض جميع البيانات التاريخية</div>
+        </div>
+
+        <!-- Stats -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-slate-500">إجمالي الدخل</span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm"><i class="fa-solid fa-money-bill-wave"></i></div></div>
+                <div class="mt-2"><div class="text-base sm:text-xl xl:text-lg 2xl:text-2xl font-black text-slate-900 break-words" id="statTotalIncome">0</div>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-1 font-medium" id="statTotalSubtext">إجمالي المبالغ المحصلة</p></div>
+            </div>
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm border-r-4 border-r-indigo-500">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-indigo-700">الدخل الأسبوعي</span>
+                    <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-sm"><i class="fa-solid fa-calendar-week"></i></div></div>
+                <div class="mt-2"><div class="text-base sm:text-xl xl:text-lg 2xl:text-2xl font-black text-indigo-600 break-words" id="statWeeklyIncome">0</div>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-1 font-medium" id="statWeeklySubtext">دخل آخر 7 أيام</p></div>
+            </div>
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-slate-500">عمل / عطلة</span>
+                    <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-sm"><i class="fa-solid fa-calendar-check"></i></div></div>
+                <div class="mt-2"><div class="text-base sm:text-xl xl:text-lg 2xl:text-2xl font-black text-slate-900" id="statDaysRatio">0 / 0</div>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-1 font-medium" id="statDaysSubtext">0 يوم إجمالي مسجل</p></div>
+            </div>
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm border-r-4 border-r-brand-500">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-brand-700">متوسط يوم العمل</span>
+                    <div class="w-8 h-8 rounded-lg bg-brand-100 text-brand-600 flex items-center justify-center text-sm"><i class="fa-solid fa-briefcase"></i></div></div>
+                <div class="mt-2"><div class="text-base sm:text-xl xl:text-lg 2xl:text-2xl font-black text-brand-600 break-words" id="statWorkDayAvg">0</div>
+                    <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 font-medium">الدخل ÷ أيام العمل</p></div>
+            </div>
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm border-r-4 border-r-amber-500">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-amber-700">متوسط الساعة</span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center text-sm"><i class="fa-solid fa-clock"></i></div></div>
+                <div class="mt-2"><div class="text-base sm:text-xl xl:text-lg 2xl:text-2xl font-black text-amber-600 break-words" id="statHourlyAvg">0</div>
+                    <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 font-medium" id="statTotalHoursSubtext">إجمالي الساعات: 0 س</p></div>
+            </div>
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-slate-500">سقف الإنفاق اليومي</span>
+                    <div class="w-8 h-8 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center text-sm"><i class="fa-solid fa-chart-pie"></i></div></div>
+                <div class="mt-2"><div class="text-base sm:text-xl xl:text-lg 2xl:text-2xl font-black text-purple-700 break-words" id="statOverallAvg">0</div>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-1 font-medium">الدخل ÷ إجمالي الأيام</p></div>
+            </div>
+            <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
+                <div class="flex justify-between items-start"><span class="text-[11px] sm:text-xs font-bold text-slate-500">أقل وأعلى دخل</span>
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center text-sm"><i class="fa-solid fa-arrow-up-right-dots"></i></div></div>
+                <div class="mt-2 space-y-0.5">
+                    <div class="text-xs font-bold text-emerald-600">الأعلى: <span id="statMaxIncome">0</span></div>
+                    <div class="text-xs font-bold text-rose-500">الأقل: <span id="statMinIncome">0</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+            <!-- Form -->
+            <div class="lg:col-span-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm lg:sticky lg:top-20">
+                    <div class="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
+                        <i class="fa-solid fa-circle-plus text-brand-600 text-lg"></i>
+                        <h2 class="font-bold text-slate-800 text-base" id="formTitle">تسجيل يوم جديد</h2>
+                    </div>
+                    <form id="recordForm" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                        <input type="hidden" id="editRecordId" value="">
+                        <div>
+                            <label for="recordDate" class="block text-xs font-bold text-slate-700 mb-1">التاريخ</label>
+                            <input type="date" id="recordDate" required class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-xl focus:ring-2 focus:ring-brand-500 p-2.5 outline-none font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">حالة اليوم</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="dayType" value="work" checked onchange="toggleAmountInput(true)" class="peer hidden">
+                                    <div class="p-2.5 text-center text-xs font-bold rounded-xl border border-slate-200 peer-checked:bg-brand-50 peer-checked:border-brand-500 peer-checked:text-brand-700 transition flex items-center justify-center gap-1.5"><i class="fa-solid fa-briefcase"></i><span>يوم عمل</span></div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="dayType" value="off" onchange="toggleAmountInput(false)" class="peer hidden">
+                                    <div class="p-2.5 text-center text-xs font-bold rounded-xl border border-slate-200 peer-checked:bg-rose-50 peer-checked:border-rose-400 peer-checked:text-rose-600 transition flex items-center justify-center gap-1.5"><i class="fa-solid fa-mug-hot"></i><span>راحة / عطلة</span></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div id="timeFieldsContainer" class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                            <div class="flex justify-between items-center gap-2">
+                                <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i class="fa-regular fa-clock text-brand-600"></i> أوقات العمل</span>
+                                <span id="calculatedHoursHint" class="text-xs font-extrabold text-brand-700 bg-brand-100 px-2 py-0.5 rounded-md">8.0 ساعة عمل</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div><label for="recordStartTime" class="block text-[11px] font-bold text-slate-500 mb-1">بدء العمل</label>
+                                    <input type="time" id="recordStartTime" value="08:00" oninput="updateLiveHoursHint()" class="w-full bg-white border border-slate-300 text-slate-800 text-xs rounded-lg p-2 outline-none font-bold"></div>
+                                <div><label for="recordEndTime" class="block text-[11px] font-bold text-slate-500 mb-1">انتهاء العمل</label>
+                                    <input type="time" id="recordEndTime" value="17:00" oninput="updateLiveHoursHint()" class="w-full bg-white border border-slate-300 text-slate-800 text-xs rounded-lg p-2 outline-none font-bold"></div>
+                            </div>
+                            <div><label for="recordBreakMins" class="block text-[11px] font-bold text-slate-500 mb-1">مدة الراحة (بالدقائق)</label>
+                                <input type="number" id="recordBreakMins" min="0" step="5" value="60" oninput="updateLiveHoursHint()" class="w-full bg-white border border-slate-300 text-slate-800 text-xs rounded-lg p-2 outline-none font-bold"></div>
+                        </div>
+                        <div id="amountContainer">
+                            <label for="recordAmount" class="block text-xs font-bold text-slate-700 mb-1">المبلغ المستلم (<span class="currencyLabel">دج</span>)</label>
+                            <div class="relative">
+                                <input type="number" id="recordAmount" min="0" step="10" placeholder="مثال: 2500" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-base font-bold rounded-xl focus:ring-2 focus:ring-brand-500 p-2.5 pl-12 outline-none">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 currencyLabel">دج</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="recordNote" class="block text-xs font-bold text-slate-700 mb-1">ملاحظة (اختياري)</label>
+                            <input type="text" id="recordNote" placeholder="مثال: عمل نصف يوم / مكافأة إضافية" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-xl focus:ring-2 focus:ring-brand-500 p-2.5 outline-none">
+                        </div>
+                        <div class="pt-2 flex gap-2">
+                            <button type="submit" id="submitBtn" class="flex-1 bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm"><i class="fa-solid fa-check"></i><span>حفظ السجل</span></button>
+                            <button type="button" id="cancelEditBtn" onclick="resetForm()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2.5 px-3 rounded-xl text-xs">إلغاء</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Chart + table -->
+            <div class="lg:col-span-8 space-y-5 min-w-0">
+                <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-4 gap-2">
+                        <div class="flex items-center gap-2"><i class="fa-solid fa-chart-line text-brand-600"></i><h2 class="font-bold text-slate-800 text-sm sm:text-base">تذبذب الدخل اليومي</h2></div>
+                        <span class="text-xs text-slate-400 font-medium" id="chartPeriodLabel">كل الفترات</span>
+                    </div>
+                    <div class="relative w-full h-56 sm:h-72"><canvas id="incomeChart"></canvas></div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-brand-600"></i>
+                            <h2 class="font-bold text-slate-800 text-base">جدول السجلات</h2>
+                            <span id="recordsCountBadge" class="bg-slate-100 text-slate-600 text-xs px-2.5 py-0.5 rounded-full font-bold">0 يوم</span>
+                        </div>
+                        <div class="relative w-full sm:w-48">
+                            <input type="text" id="searchInput" oninput="renderTable()" placeholder="بحث في الملاحظات..." class="w-full bg-slate-50 border border-slate-200 text-xs rounded-xl p-2 pr-8 focus:ring-2 focus:ring-brand-500 outline-none">
+                            <i class="fa-solid fa-magnifying-glass absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+                        <table class="w-full min-w-[720px] text-right border-collapse">
+                            <thead class="bg-slate-50 text-slate-500 text-[11px] font-bold sticky top-0 z-10 border-b border-slate-200">
+                                <tr>
+                                    <th class="py-3 px-3">التاريخ</th><th class="py-3 px-3">اليوم</th><th class="py-3 px-3">الحالة</th>
+                                    <th class="py-3 px-3">التوقيت والراحة</th><th class="py-3 px-3">الساعات</th><th class="py-3 px-3">الدخل</th>
+                                    <th class="py-3 px-3">أجر الساعة</th><th class="py-3 px-3">ملاحظة</th><th class="py-3 px-3 text-center">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recordsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                        </table>
+                    </div>
+                    <div id="emptyState" class="hidden p-8 text-center space-y-3">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-folder-open"></i></div>
+                        <p class="text-sm font-semibold text-slate-600">لا توجد سجلات مطابقة لهذه الفترة</p>
+                        <p class="text-xs text-slate-400">أضف سجلاً جديداً من النموذج أو جرّب البيانات التجريبية.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8 text-center text-xs text-slate-500 font-medium">
+        <p>مُتتبع الدخل اليومي • بياناتك تتزامن مباشرة بين أجهزتك عبر Firebase Firestore</p>
+    </footer>
+
+    <!-- Settings modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-5 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-base">إعدادات العملة</h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="space-y-3">
+                <label for="currencyInput" class="block text-xs font-bold text-slate-700">رمز أو اسم العملة</label>
+                <input type="text" id="currencyInput" placeholder="مثال: دج ، $ ، ر.س ، €" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-xl focus:ring-2 focus:ring-brand-500 p-2.5 outline-none font-bold">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs">إلغاء</button>
+                <button onclick="saveSettings()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs">حفظ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 translate-y-20 opacity-0 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg z-50 transition-all duration-300 flex items-center gap-2">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 text-base"></i><span id="toastMsg"></span>
+    </div>
+
+<script type="module">
+/* =====================================================================
+   1) إعدادات Firebase — عبّي القيم هنا فقط (من Firebase Console)
+      Project settings ⚙️ > General > Your apps > Web app > SDK setup
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyANHZqmCKwPUHfhC64AbfmmtqVSEMpfGK4",
+  authDomain: "mr-moh-a345d.firebaseapp.com",
+  projectId: "mr-moh-a345d",
+  storageBucket: "mr-moh-a345d.firebasestorage.app",
+  messagingSenderId: "250409270988",
+  appId: "1:250409270988:web:72a38ba2bf2a24ff6b0c69",
+  measurementId: "G-H639F8QEFK"
+};
+
+
+const SPACE_ID = "income-x7k29qpl-99021";
+/* ===================================================================== */
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+         collection, doc, setDoc, onSnapshot, writeBatch }
+    from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// ---------- State ----------
+let records = [];
+let currency = 'دج';
+let incomeChart = null;
+let db = null, recordsCol = null, settingsDoc = null;
+let firstSnapshotHandled = false;
+const cloudEnabled = !FIREBASE_CONFIG.apiKey.startsWith('PUT_') && !SPACE_ID.startsWith('PUT_');
+const arabicDays = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const $ = id => document.getElementById(id);
+
+// ---------- Sync status pill ----------
+function setStatus(kind) {
+    const el = $('syncStatus');
+    const map = {
+        connecting: ['bg-slate-100 text-slate-600', 'fa-circle-notch fa-spin', 'جارٍ الاتصال...'],
+        online:     ['bg-emerald-50 text-emerald-700', 'fa-cloud-arrow-up', 'متزامن مباشرة'],
+        offline:    ['bg-amber-50 text-amber-700', 'fa-cloud-bolt', 'بدون اتصال (يُحفظ ويُزامن لاحقاً)'],
+        local:      ['bg-slate-100 text-slate-600', 'fa-hard-drive', 'محلي فقط'],
+        error:      ['bg-rose-50 text-rose-600', 'fa-circle-exclamation', 'خطأ في الاتصال']
+    }[kind];
+    el.className = `px-2.5 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 ${map[0]}`;
+    el.innerHTML = `<i class="fa-solid ${map[1]}"></i><span>${map[2]}</span>`;
+}
+
+// ---------- Storage layer (Firestore أو محلي) ----------
+function localSave() {
+    localStorage.setItem('daily_income_records', JSON.stringify(records));
+    localStorage.setItem('daily_income_currency', currency);
+}
+
+async function saveRecord(rec) {
+    if (cloudEnabled) {
+        await setDoc(doc(recordsCol, rec.id), rec);
+    } else {
+        const i = records.findIndex(r => r.id === rec.id);
+        if (i === -1) records.push(rec); else records[i] = rec;
+        localSave(); afterDataChange();
+    }
+}
+
+async function removeRecord(id) {
+    if (cloudEnabled) {
+        const b = writeBatch(db); b.delete(doc(recordsCol, id)); await b.commit();
+    } else {
+        records = records.filter(r => r.id !== id);
+        localSave(); afterDataChange();
+    }
+}
+
+// يستبدل كل السجلات بقائمة جديدة (فارغة = تصفير)
+async function replaceAll(newRecs) {
+    if (!cloudEnabled) { records = newRecs; localSave(); afterDataChange(); return; }
+    const ops = [];
+    const newIds = new Set(newRecs.map(r => r.id));
+    records.forEach(r => { if (!newIds.has(r.id)) ops.push(['del', r]); });
+    newRecs.forEach(r => ops.push(['set', r]));
+    for (let i = 0; i < ops.length; i += 400) {           // حد Firestore: 500 عملية للدفعة
+        const b = writeBatch(db);
+        ops.slice(i, i + 400).forEach(([t, r]) => t === 'del' ? b.delete(doc(recordsCol, r.id)) : b.set(doc(recordsCol, r.id), r));
+        await b.commit();
+    }
+}
+
+async function saveCurrency(value) {
+    currency = value;
+    if (cloudEnabled) await setDoc(settingsDoc, { currency: value }, { merge: true });
+    else localSave();
+    updateCurrencyLabels(); updateUI();
+}
+
+function afterDataChange() { populateMonthFilterOptions(); updateUI(); }
+
+// ---------- Init ----------
+function initStorage() {
+    if (!cloudEnabled) {
+        $('configBanner').classList.remove('hidden');
+        setStatus('local');
+        try { records = JSON.parse(localStorage.getItem('daily_income_records')) || []; } catch { records = []; }
+        currency = localStorage.getItem('daily_income_currency') || currency;
+        updateCurrencyLabels(); afterDataChange();
+        return;
+    }
+    const app = initializeApp(FIREBASE_CONFIG);
+    try {
+        db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    } catch { db = initializeFirestore(app, {}); }
+    recordsCol  = collection(db, 'spaces', SPACE_ID, 'records');
+    settingsDoc = doc(db, 'spaces', SPACE_ID, 'meta', 'settings');
+    setStatus('connecting');
+
+    // تحديث مباشر للسجلات
+    onSnapshot(recordsCol, snap => {
+        records = snap.docs.map(d => d.data());
+        setStatus(snap.metadata.fromCache && !navigator.onLine ? 'offline' : 'online');
+        afterDataChange();
+        if (!firstSnapshotHandled) { firstSnapshotHandled = true; offerLocalMigration(snap.empty); }
+    }, err => { console.error(err); setStatus('error'); showToast('تعذّر الاتصال بـ Firestore — راجع القواعد والإعدادات', 'error'); });
+
+    // تحديث مباشر للعملة
+    onSnapshot(settingsDoc, s => {
+        if (s.exists() && s.data().currency) { currency = s.data().currency; updateCurrencyLabels(); updateUI(); }
+    });
+
+    window.addEventListener('online',  () => setStatus('online'));
+    window.addEventListener('offline', () => setStatus('offline'));
+}
+
+// لو عندك بيانات قديمة في المتصفح (localStorage) ترفعها مرة وحدة
+async function offerLocalMigration(cloudIsEmpty) {
+    if (!cloudIsEmpty || localStorage.getItem('income_migrated')) return;
+    let local = [];
+    try { local = JSON.parse(localStorage.getItem('daily_income_records')) || []; } catch {}
+    if (!local.length) return;
+    if (confirm(`وجدنا ${local.length} سجل محفوظ على هذا الجهاز. هل تريد رفعها إلى السحابة؟`)) {
+        await replaceAll(local);
+        showToast('تم رفع البيانات القديمة إلى السحابة');
+    }
+    localStorage.setItem('income_migrated', '1');
+}
+
+// ---------- Time ----------
+function calculateNetHours(start, end, breakMinutes) {
+    if (!start || !end) return 0;
+    const [sh, sm] = start.split(':').map(Number), [eh, em] = end.split(':').map(Number);
+    let s = sh * 60 + sm, e = eh * 60 + em;
+    if (e <= s) e += 1440;
+    return Math.round((Math.max(0, e - s - (parseFloat(breakMinutes) || 0)) / 60) * 10) / 10;
+}
+const hoursOf = r => r.netHours !== undefined ? r.netHours : calculateNetHours(r.startTime, r.endTime, r.breakMinutes);
+
+function updateLiveHoursHint() {
+    const isWork = document.querySelector('input[name="dayType"]:checked').value === 'work';
+    $('calculatedHoursHint').innerText = isWork
+        ? `${calculateNetHours($('recordStartTime').value, $('recordEndTime').value, $('recordBreakMins').value).toFixed(1)} ساعة عمل`
+        : '0.0 ساعة';
+}
+
+// ---------- Form ----------
+function toggleAmountInput(isWork) {
+    ['amountContainer', 'timeFieldsContainer'].forEach(id => $(id).classList.toggle('opacity-40', !isWork));
+    ['amountContainer', 'timeFieldsContainer'].forEach(id => $(id).classList.toggle('pointer-events-none', !isWork));
+    $('recordAmount').required = isWork;
+    if (!isWork) $('recordAmount').value = '';
+    updateLiveHoursHint();
+}
+
+async function handleFormSubmit(e) {
+    e.preventDefault();
+    const editId = $('editRecordId').value;
+    const date = $('recordDate').value;
+    const isWork = document.querySelector('input[name="dayType"]:checked').value === 'work';
+    if (!date) { showToast('يرجى تحديد تاريخ صالح', 'error'); return; }
+
+    const startTime = isWork ? $('recordStartTime').value : '';
+    const endTime = isWork ? $('recordEndTime').value : '';
+    const breakMinutes = isWork ? (parseFloat($('recordBreakMins').value) || 0) : 0;
+    const data = {
+        date, isWorkDay: isWork,
+        amount: isWork ? (parseFloat($('recordAmount').value) || 0) : 0,
+        startTime, endTime, breakMinutes,
+        netHours: isWork ? calculateNetHours(startTime, endTime, breakMinutes) : 0,
+        note: $('recordNote').value.trim()
+    };
+
+    let id, msg;
+    if (editId) {
+        id = editId; msg = 'تم تعديل السجل بنجاح';
+    } else {
+        const existing = records.find(r => r.date === date);
+        if (existing) {
+            if (!confirm(`يوجد سجل سابق بتاريخ ${date}. هل تريد استبداله؟`)) return;
+            id = existing.id; msg = 'تم تحديث السجل اليومي';
+        } else { id = 'id_' + Date.now(); msg = 'تم إضافة السجل بنجاح'; }
+    }
+    try {
+        await saveRecord({ id, ...data });
+        showToast(msg); resetForm();
+    } catch (err) { console.error(err); showToast('فشل الحفظ: ' + err.message, 'error'); }
+}
+
+function resetForm() {
+    $('editRecordId').value = '';
+    $('formTitle').innerText = 'تسجيل يوم جديد';
+    $('submitBtn').querySelector('span').innerText = 'حفظ السجل';
+    $('cancelEditBtn').classList.add('hidden');
+    $('recordForm').reset();
+    $('recordDate').valueAsDate = new Date();
+    $('recordStartTime').value = '08:00'; $('recordEndTime').value = '17:00'; $('recordBreakMins').value = '60';
+    document.querySelector('input[name="dayType"][value="work"]').checked = true;
+    toggleAmountInput(true);
+}
+
+function editRecord(id) {
+    const rec = records.find(r => r.id === id); if (!rec) return;
+    $('editRecordId').value = rec.id;
+    $('formTitle').innerText = 'تعديل السجل';
+    $('submitBtn').querySelector('span').innerText = 'تحديث البيانات';
+    $('cancelEditBtn').classList.remove('hidden');
+    $('recordDate').value = rec.date;
+    $('recordNote').value = rec.note || '';
+    if (rec.isWorkDay) {
+        document.querySelector('input[name="dayType"][value="work"]').checked = true;
+        toggleAmountInput(true);
+        $('recordAmount').value = rec.amount;
+        $('recordStartTime').value = rec.startTime || '08:00';
+        $('recordEndTime').value = rec.endTime || '17:00';
+        $('recordBreakMins').value = rec.breakMinutes !== undefined ? rec.breakMinutes : 60;
+    } else {
+        document.querySelector('input[name="dayType"][value="off"]').checked = true;
+        toggleAmountInput(false);
+    }
+    updateLiveHoursHint();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function deleteRecord(id) {
+    if (!confirm('هل أنت متأكد من حذف هذا السجل؟')) return;
+    try { await removeRecord(id); showToast('تم حذف السجل'); }
+    catch (err) { showToast('فشل الحذف: ' + err.message, 'error'); }
+}
+
+// ---------- Filtering ----------
+function getFilteredRecords() {
+    const m = $('monthFilter').value;
+    return m === 'all' ? [...records] : records.filter(r => r.date.startsWith(m));
+}
+const monthLabel = m => new Date(m + '-01').toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
+
+function populateMonthFilterOptions() {
+    const sel = $('monthFilter'), cur = sel.value;
+    const months = [...new Set(records.filter(r => r.date).map(r => r.date.substring(0, 7)))].sort().reverse();
+    sel.innerHTML = '<option value="all">كل السجلات المتاحة</option>' +
+        months.map(m => `<option value="${m}">${monthLabel(m)}</option>`).join('');
+    sel.value = (cur === 'all' || months.includes(cur)) ? cur : 'all';
+    handleMonthFilterChange(true);
+}
+
+function handleMonthFilterChange(skipUpdate) {
+    const m = $('monthFilter').value;
+    $('filterInfoTag').innerText = m === 'all' ? 'عرض جميع البيانات التاريخية' : `تصفية حسب: ${monthLabel(m)}`;
+    $('chartPeriodLabel').innerText = m === 'all' ? 'كل الفترات' : monthLabel(m);
+    if (skipUpdate !== true) updateUI();
+}
+
+// ---------- UI ----------
+function updateUI() {
+    const filtered = getFilteredRecords().sort((a, b) => a.date.localeCompare(b.date));
+    let total = 0, work = 0, off = 0, max = 0, min = Infinity, hours = 0, weekly = 0, weeklyDays = 0;
+
+    const ref = filtered.length ? new Date(filtered[filtered.length - 1].date) : new Date();
+    ref.setHours(23, 59, 59, 999);
+    const weekAgo = new Date(ref); weekAgo.setDate(ref.getDate() - 6); weekAgo.setHours(0, 0, 0, 0);
+
+    filtered.forEach(r => {
+        if (!r.isWorkDay) { off++; return; }
+        work++; total += r.amount; hours += hoursOf(r);
+        if (r.amount > max) max = r.amount;
+        if (r.amount < min) min = r.amount;
+        const d = new Date(r.date);
+        if (d >= weekAgo && d <= ref) { weekly += r.amount; weeklyDays++; }
+    });
+    if (!work) min = 0;
+
+    const m = $('monthFilter').value;
+    const periodDays = m === 'all' ? filtered.length : new Date(...m.split('-').map(Number), 0).getDate();
+    const avgWork = work ? Math.round(total / work) : 0;
+    const avgHour = hours > 0 ? Math.round(total / hours) : 0;
+    const avgAll  = periodDays ? Math.round(total / periodDays) : 0;
+    const c = ' ' + currency;
+
+    $('statTotalIncome').innerText = formatMoney(total) + c;
+    $('statTotalSubtext').innerText = `${filtered.length} يوم مسجل في الفترة`;
+    $('statWeeklyIncome').innerText = formatMoney(weekly) + c;
+    $('statWeeklySubtext').innerText = `آخر 7 أيام (${weeklyDays} أيام عمل)`;
+    $('statDaysRatio').innerText = `${work} / ${off}`;
+    $('statDaysSubtext').innerText = `${work + off} يوم إجمالي في السجلات`;
+    $('statWorkDayAvg').innerText = formatMoney(avgWork) + c;
+    $('statHourlyAvg').innerText = formatMoney(avgHour) + c + ' / س';
+    $('statTotalHoursSubtext').innerText = `إجمالي الساعات: ${hours.toFixed(1)} ساعة`;
+    $('statOverallAvg').innerText = formatMoney(avgAll) + c;
+    $('statMaxIncome').innerText = formatMoney(max) + c;
+    $('statMinIncome').innerText = formatMoney(min) + c;
+
+    renderTable();
+    updateChart(filtered);
+}
+
+function renderTable() {
+    const body = $('recordsTableBody'), empty = $('emptyState');
+    const q = $('searchInput').value.toLowerCase().trim();
+    let list = getFilteredRecords().sort((a, b) => b.date.localeCompare(a.date));
+    if (q) list = list.filter(r => (r.note && r.note.toLowerCase().includes(q)) || r.date.includes(q));
+    $('recordsCountBadge').innerText = `${list.length} يوم`;
+    if (!list.length) { body.innerHTML = ''; empty.classList.remove('hidden'); return; }
+    empty.classList.add('hidden');
+
+    const actions = id => `
+        <div class="flex justify-center items-center gap-1">
+            <button onclick="editRecord('${id}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center" title="تعديل"><i class="fa-solid fa-pen-to-square"></i></button>
+            <button onclick="deleteRecord('${id}')" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center" title="حذف"><i class="fa-solid fa-trash"></i></button>
+        </div>`;
+
+    body.innerHTML = list.map(r => {
+        const day = arabicDays[new Date(r.date).getDay()];
+        const note = r.note ? escapeHtml(r.note) : '—';
+        if (r.isWorkDay) {
+            const h = hoursOf(r), rate = h > 0 ? Math.round(r.amount / h) : 0;
+            return `<tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 font-mono font-bold text-slate-700">${r.date}</td>
+                <td class="py-3 px-3 font-semibold">${day}</td>
+                <td class="py-3 px-3"><span class="px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1"><i class="fa-solid fa-briefcase text-[10px]"></i> عمل</span></td>
+                <td class="py-3 px-3 text-slate-600 font-medium"><div>${r.startTime && r.endTime ? r.startTime + ' - ' + r.endTime : '—'}</div><div class="text-[10px] text-slate-400">${r.breakMinutes ? `(راحة: ${r.breakMinutes} د)` : '(بدون راحة)'}</div></td>
+                <td class="py-3 px-3 font-bold">${h.toFixed(1)} س</td>
+                <td class="py-3 px-3 font-black text-brand-700">${formatMoney(r.amount)} ${currency}</td>
+                <td class="py-3 px-3 font-bold text-amber-700">${formatMoney(rate)} ${currency}/س</td>
+                <td class="py-3 px-3 text-slate-500 font-medium max-w-[150px] truncate">${note}</td>
+                <td class="py-3 px-3">${actions(r.id)}</td></tr>`;
+        }
+        return `<tr class="hover:bg-slate-50 bg-slate-50/50">
+            <td class="py-3 px-3 font-mono font-bold text-slate-700">${r.date}</td>
+            <td class="py-3 px-3 font-semibold">${day}</td>
+            <td class="py-3 px-3"><span class="px-2 py-1 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold inline-flex items-center gap-1"><i class="fa-solid fa-mug-hot text-[10px]"></i> عطلة</span></td>
+            <td class="py-3 px-3 text-slate-400">—</td><td class="py-3 px-3 text-slate-400">0.0 س</td>
+            <td class="py-3 px-3 font-bold text-slate-400">0 ${currency}</td><td class="py-3 px-3 text-slate-400">—</td>
+            <td class="py-3 px-3 text-slate-500 font-medium max-w-[150px] truncate">${note}</td>
+            <td class="py-3 px-3">${actions(r.id)}</td></tr>`;
+    }).join('');
+}
+
+// ---------- Chart ----------
+function initChart() {
+    incomeChart = new Chart($('incomeChart').getContext('2d'), {
+        type: 'line',
+        data: { labels: [], datasets: [{
+            label: 'الدخل', data: [], borderColor: '#059669', backgroundColor: 'rgba(16,185,129,.15)',
+            fill: true, tension: .3, pointRadius: 3, pointBackgroundColor: '#059669'
+        }] },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${formatMoney(c.parsed.y)} ${currency}` } } },
+            scales: { y: { beginAtZero: true, ticks: { callback: v => formatMoney(v) } }, x: { ticks: { maxRotation: 60, autoSkip: true } } }
+        }
+    });
+}
+function updateChart(sorted) {
+    if (!incomeChart) return;
+    incomeChart.data.labels = sorted.map(r => r.date.slice(5));
+    incomeChart.data.datasets[0].data = sorted.map(r => r.isWorkDay ? r.amount : 0);
+    incomeChart.update();
+}
+
+// ---------- Sample / reset / CSV ----------
+async function loadSampleData() {
+    if (records.length && !confirm('سيتم استبدال البيانات الحالية ببيانات تجريبية. متابعة؟')) return;
+    const t = new Date(), y = t.getFullYear(), mo = String(t.getMonth() + 1).padStart(2, '0');
+    const s = (d, w, st, en, br, h, amt, note) => ({ id: 'rec_' + d, date: `${y}-${mo}-0${d}`, isWorkDay: w, startTime: st, endTime: en, breakMinutes: br, netHours: h, amount: amt, note });
+    try {
+        await replaceAll([
+            s(1, true, '08:00', '17:00', 60, 8, 2500, 'ورشة بناء'),
+            s(2, true, '08:00', '16:00', 30, 7.5, 2200, 'تركيب أنظمة'),
+            s(3, true, '09:00', '18:00', 60, 8, 3000, 'عمل إضافي'),
+            s(4, false, '', '', 0, 0, 0, 'راحة أسبوعية'),
+            s(5, true, '08:30', '17:30', 60, 8, 2600, 'موقع عمل'),
+            s(6, true, '08:00', '13:00', 0, 5, 1800, 'نصف يوم'),
+            s(7, true, '08:00', '17:00', 60, 8, 2800, 'صيانة دورية')
+        ]);
+        showToast('تم تحميل البيانات التجريبية');
+    } catch (err) { showToast('فشل: ' + err.message, 'error'); }
+}
+
+async function confirmResetAll() {
+    if (!confirm('سيتم حذف جميع السجلات نهائياً (من كل أجهزتك). هل أنت متأكد؟')) return;
+    try { await replaceAll([]); showToast('تم تصفير البيانات'); }
+    catch (err) { showToast('فشل: ' + err.message, 'error'); }
+}
+
+function exportToCSV() {
+    if (!records.length) { showToast('لا توجد بيانات للتصدير', 'error'); return; }
+    let csv = "\uFEFFالتاريخ,اليوم,الحالة,وقت البدء,وقت الانتهاء,الراحة (دقائق),ساعات العمل الصافية,الدخل اليومي,أجر الساعة,الملاحظة\n";
+    [...records].sort((a, b) => a.date.localeCompare(b.date)).forEach(r => {
+        const h = r.isWorkDay ? hoursOf(r) : 0, amt = r.amount || 0;
+        csv += `"${r.date}","${arabicDays[new Date(r.date).getDay()]}","${r.isWorkDay ? 'عمل' : 'عطلة'}","${r.startTime || ''}","${r.endTime || ''}","${r.breakMinutes || 0}","${h}","${amt}","${h > 0 ? Math.round(amt / h) : 0}","${(r.note || '').replace(/"/g, '""')}"\n`;
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = `daily_income_export_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    showToast('تم تصدير ملف CSV بنجاح');
+}
+
+// ---------- Settings ----------
+function updateCurrencyLabels() {
+    $('currentCurrencyTag').innerText = currency;
+    document.querySelectorAll('.currencyLabel').forEach(el => el.innerText = currency);
+}
+function openSettingsModal() { $('currencyInput').value = currency; $('settingsModal').classList.remove('hidden'); $('settingsModal').classList.add('flex'); }
+function closeSettingsModal() { $('settingsModal').classList.add('hidden'); $('settingsModal').classList.remove('flex'); }
+async function saveSettings() {
+    const v = $('currencyInput').value.trim();
+    if (!v) { showToast('أدخل رمز العملة', 'error'); return; }
+    try { await saveCurrency(v); closeSettingsModal(); showToast('تم تحديث العملة'); }
+    catch (err) { showToast('فشل: ' + err.message, 'error'); }
+}
+
+// ---------- Helpers ----------
+function formatMoney(n) { return new Intl.NumberFormat('en-US').format(n || 0); }
+function escapeHtml(t) { return String(t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m])); }
+let toastTimer;
+function showToast(msg, type = 'success') {
+    const t = $('toast');
+    $('toastMsg').innerText = msg;
+    $('toastIcon').className = type === 'error' ? 'fa-solid fa-circle-exclamation text-rose-400 text-base' : 'fa-solid fa-circle-check text-emerald-400 text-base';
+    t.classList.remove('translate-y-20', 'opacity-0');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 3000);
+}
+
+// ---------- Expose to inline handlers ----------
+Object.assign(window, {
+    openSettingsModal, closeSettingsModal, saveSettings, exportToCSV, loadSampleData, confirmResetAll,
+    handleMonthFilterChange, handleFormSubmit, toggleAmountInput, updateLiveHoursHint, resetForm,
+    editRecord, deleteRecord, renderTable
+});
+
+// ---------- Start ----------
+$('recordDate').valueAsDate = new Date();
+initChart();
+updateLiveHoursHint();
+initStorage();
+</script>
+</body>
+</html>
